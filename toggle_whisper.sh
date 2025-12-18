@@ -2,6 +2,7 @@
 
 # Improved toggle script with better state management
 # Works reliably with keyboard shortcuts
+# Supports translation mode via environment variable
 
 PIDFILE="/tmp/stt_whisper.pid"
 LOGFILE="/tmp/stt_whisper.log"
@@ -49,6 +50,28 @@ fi
 
 log_debug "Using uv at $UV_BIN"
 
+# Parse command line arguments
+TRANSLATE_MODE=""
+TRANSLATE_MODEL="qwen3"
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -t|--translate)
+            TRANSLATE_MODE="-t"
+            shift
+            ;;
+        -m|--model)
+            TRANSLATE_MODEL="$2"
+            shift 2
+            ;;
+        *)
+            shift
+            ;;
+    esac
+done
+
+log_debug "Translate mode: $TRANSLATE_MODE, Model: $TRANSLATE_MODEL"
+
 # Kill all existing main_whisper.py processes (safety check)
 # Prevent duplicate processes
 cleanup_all_processes() {
@@ -65,13 +88,13 @@ if [ -f "$PIDFILE" ]; then
         echo "⏹️  Stopping recording..."
         log_debug "Stopping PID $PID"
         kill -SIGINT "$PID" 2>/dev/null
-        
+
         # Wait for transcription to complete
         sleep 1
-        
+
         # Clean up everything (including any orphaned processes)
         cleanup_all_processes
-        
+
         echo "✅ Stopped"
         log_debug "Recording stopped successfully"
     else
@@ -88,18 +111,24 @@ else
         cleanup_all_processes
         sleep 0.5
     fi
-    
+
     # Not recording, start it
     echo "🎤 Starting recording..."
-    log_debug "Starting new recording session"
-    
+    log_debug "Starting new recording session (translate: $TRANSLATE_MODE, model: $TRANSLATE_MODEL)"
+
     cd "$SCRIPT_DIR" || {
         log_debug "Failed to cd to $SCRIPT_DIR"
         exit 1
     }
-    
+
+    # Build command with optional translation arguments
+    CMD_ARGS="main_whisper.py"
+    if [ -n "$TRANSLATE_MODE" ]; then
+        CMD_ARGS="$CMD_ARGS -t -m $TRANSLATE_MODEL"
+    fi
+
     # Start recording in background
-    nohup "$UV_BIN" run main_whisper.py > "$LOGFILE" 2>&1 &
+    nohup "$UV_BIN" run $CMD_ARGS > "$LOGFILE" 2>&1 &
     PID=$!
 
     # Give process moment to start
@@ -108,12 +137,10 @@ else
         log_debug "Failed to start process. See $LOGFILE"
         exit 1
     fi
-    
+
     echo "$PID" > "$PIDFILE"
     echo "recording" > "$STATUSFILE"
-    
+
     echo "✅ Started (PID: $PID)"
     log_debug "Recording started with PID $PID"
 fi
-
-

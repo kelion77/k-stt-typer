@@ -8,12 +8,13 @@ Mac에서 **단축키 하나로** 음성을 텍스트로 변환하는 도구 - 9
 
 ## 특징
 
-- **이중 단축키**: `⌃⌥Space` 또는 `⇧⌘,` - 편한 키를 선택하세요
+- **간단한 단축키**: `⇧⌘,` 한국어 STT, `⇧⌘M` 번역
 - **완전 무료**: Whisper.cpp 로컬 실행, API 비용 없음
 - **프라이버시**: 모든 처리가 로컬에서, 인터넷 불필요
 - **다국어 지원**: 99개 이상 언어 지원 (한국어, 영어, 일본어, 중국어 등)
 - **GPU 가속**: Apple Silicon (M1/M2/M3/M4) Metal 자동 활성화
 - **자동 붙여넣기**: 커서 위치에 자동 입력
+- **한국어 → 영어 번역**: 로컬 Ollama를 통한 선택적 번역 기능 (qwen3/gemma3)
 
 ## 빠른 시작
 
@@ -79,25 +80,28 @@ open -a Hammerspoon
 
 ```
 1. 아무 앱에서나 (VS Code, Notes, Chrome 등)
-2. ⌃⌥Space 또는 ⇧⌘, 한 번 → 녹음 시작
+2. ⇧⌘, 한 번 → 녹음 시작
 3. 한국어로 말하기 (예: "안녕하세요")
-4. 같은 단축키 다시 → 자동으로 입력됨!
+4. ⇧⌘, 다시 → 자동으로 입력됨!
 ```
 
 **사용 가능한 단축키:**
-- `⌃⌥Space` (Control + Option + Space) - 주 단축키
-- `⇧⌘,` (Shift + Command + Period) - 보조 단축키
+
+| 단축키 | 기능 |
+|--------|------|
+| `⇧⌘,` (Shift+Cmd+Comma) | 한국어 STT (번역 없음) |
+| `⇧⌘M` (Shift+Cmd+M) | 한국어 → 영어 번역 |
 
 ## 작동 방식
 
 ```
-⌃⌥Space (Hammerspoon)
+⇧⌘, (Hammerspoon)
   ↓
 toggle_whisper.sh
   ↓
 main_whisper.py (녹음)
   ↓
-⌃⌥Space (중지)
+⇧⌘, (중지)
   ↓
 Whisper.cpp (한글 전사)
   ↓
@@ -112,8 +116,11 @@ pynput (Cmd+V 자동 실행)
 k-stt-typer/
 ├── main_whisper.py           # 메인 앱 (녹음 + 전사 + 붙여넣기)
 ├── whisper_transcriber.py    # Whisper.cpp 통합 모듈
-├── toggle_whisper.sh         # 토글 스크립트
+├── ollama_translator.py      # Ollama 번역 모듈
+├── style_guide.py            # 번역 스타일 커스터마이징
+├── toggle_whisper.sh         # 토글 스크립트 (번역 모드 -t 지원)
 ├── install_whisper.sh        # Whisper.cpp 설치
+├── install_ollama.sh         # Ollama + 번역 모델 설치
 ├── setup_global_hotkey.sh    # Hammerspoon 설치
 └── whisper.cpp/              # Whisper.cpp (로컬 STT)
     ├── models/
@@ -124,24 +131,21 @@ k-stt-typer/
 
 ## 단축키 변경
 
-기본 단축키는 `⌃⌥Space` (Control + Option + Space)입니다. 변경하려면:
+기본 단축키는 `⇧⌘,` (한국어 STT)와 `⇧⌘M` (번역)입니다. 변경하려면:
 
 1. **Hammerspoon 설정 파일 열기**:
    ```bash
    open ~/.hammerspoon/init.lua
    ```
 
-2. **단축키 바인딩 수정** (8번째 줄 근처):
+2. **단축키 바인딩 수정**:
    ```lua
-   -- 현재: Ctrl + Alt + Space
-   hs.hotkey.bind({"ctrl", "alt"}, "space", function()
+   -- 현재: Shift + Cmd + ,
+   hs.hotkey.bind({"shift", "cmd"}, ",", function()
 
    -- 예시:
-   -- Ctrl + Alt + . (마침표)
-   hs.hotkey.bind({"ctrl", "alt"}, ".", function()
-
-   -- Cmd + Shift + Space
-   hs.hotkey.bind({"cmd", "shift"}, "space", function()
+   -- Ctrl + Alt + Space
+   hs.hotkey.bind({"ctrl", "alt"}, "space", function()
 
    -- F13 키 (수식키 없이)
    hs.hotkey.bind({}, "f13", function()
@@ -149,7 +153,7 @@ k-stt-typer/
 
 3. **Hammerspoon 재시작**:
    ```bash
-   killall Hammerspoon && open -a Hammerspoon
+   open -g hammerspoon://reload
    ```
 
 ### 사용 가능한 수식키
@@ -162,7 +166,7 @@ k-stt-typer/
 ### 사용 가능한 키
 - 문자: `"a"`, `"b"`, `"c"` 등
 - 펑션키: `"f1"`, `"f2"`, ..., `"f20"`
-- 특수키: `"space"`, `"return"`, `"escape"`, `"tab"`
+- 특수키: `"space"`, `"return"`, `"escape"`, `"tab"`, `","`
 - 전체 목록: [Hammerspoon 키 코드](https://www.hammerspoon.org/docs/hs.hotkey.html)
 
 ## 언어 설정
@@ -204,11 +208,10 @@ recorder = WhisperRecorder(language="zh")
    - 다국어 사용자에게 적합
    - 언어 고정 모드보다 약간 느림
 
-3. **번역은 지원되지 않습니다**:
-   - Whisper는 말한 언어 그대로 전사합니다
-   - 한국어로 말하기 → 한국어 텍스트만 가능
-   - 영어로 말하기 → 영어 텍스트만 가능
-   - 한국어 음성을 영어 텍스트로 변환 불가능
+3. **번역 기능 지원** (선택):
+   - `⇧⌘M`으로 한국어 → 영어 번역 모드 활성화
+   - Ollama와 qwen3 또는 gemma3 모델 필요
+   - 아래 [번역 기능 설정](#한국어--영어-번역-선택) 참조
 
 ### 지원 언어
 
@@ -219,22 +222,218 @@ Whisper는 99개 이상의 언어를 지원합니다:
 
 전체 목록은 [whisper.cpp 언어 코드](https://github.com/ggml-org/whisper.cpp)를 참조하세요.
 
+## 한국어 → 영어 번역 (선택)
+
+이 기능을 사용하면 한국어로 말하고 영어 텍스트를 자동으로 입력할 수 있습니다.
+
+### 번역 아키텍처
+
+```
+⇧⌘M (Hammerspoon)
+  ↓
+toggle_whisper.sh -t -m qwen3
+  ↓
+main_whisper.py --translate
+  ↓
+🎤 한국어 음성 녹음
+  ↓
+Whisper.cpp (한국어 전사)
+  ↓
+Ollama (qwen3/gemma3 번역)
+  ↓
+영어 텍스트 자동 입력!
+```
+
+### 번역 기능 설정
+
+#### 1. Ollama 및 모델 설치
+
+```bash
+# 설치 스크립트 실행
+./install_ollama.sh
+```
+
+이 스크립트가 실행하는 것:
+- Homebrew를 통해 Ollama 설치
+- Ollama 서비스 시작
+- qwen3:8b (~5GB), gemma3:12b (~7GB) 다운로드
+
+수동 설치:
+```bash
+brew install ollama
+brew services start ollama
+ollama pull qwen3:8b
+ollama pull gemma3:12b
+```
+
+#### 2. Hammerspoon 단축키 업데이트
+
+이미 Hammerspoon이 설치되어 있다면 다시 설정:
+```bash
+./setup_global_hotkey.sh
+```
+
+또는 `~/.hammerspoon/init.lua`에 수동으로 추가하고 설정 리로드.
+
+### 번역 단축키
+
+| 단축키 | 기능 |
+|--------|------|
+| `⇧⌘M` | 한국어 → 영어 번역 모드 토글 |
+
+**기본 모델**: `qwen3:8b`
+
+### 번역 사용법
+
+```
+1. 아무 앱에서 (VS Code, Slack 등)
+2. ⇧⌘M → 번역 모드 시작
+3. 한국어로 말하기: "안녕하세요, 오늘 회의 시간이 어떻게 되나요?"
+4. ⇧⌘M 다시 → 영어가 입력됨!
+   → "Hello, what time is the meeting today?"
+```
+
+### 번역 스타일 커스터마이징
+
+`style_guide.py`를 수정하여 번역 스타일을 변경할 수 있습니다:
+
+```python
+STYLE_PROMPT = """You translate Korean to English matching this style:
+
+STYLE:
+- Direct, concise, no unnecessary words
+- Technical terms unchanged (API, auth, etc.)
+- Casual professional tone
+
+EXAMPLES:
+Korean: 그거 API 엔드포인트 수정해야 될 것 같아요
+English: We probably need to fix that API endpoint
+
+Output ONLY the English translation, nothing else."""
+```
+
+기본 번역 프롬프트를 사용하려면 `STYLE_PROMPT = None`으로 설정하세요.
+
+### Ollama 모델 관리
+
+#### 모델 저장 위치
+Ollama 모델은 다음 위치에 저장됩니다:
+```
+~/.ollama/models/
+```
+
+#### 설치된 모델 목록 보기
+```bash
+ollama list
+```
+
+출력 예시:
+```
+NAME          ID              SIZE      MODIFIED
+gemma3:12b    f4031aab637d    8.1 GB    2 hours ago
+qwen3:8b      500a1f067a9f    5.2 GB    2 hours ago
+```
+
+#### 모델 삭제하기
+```bash
+# 특정 모델 삭제
+ollama rm gemma3:12b
+
+# 모델 삭제 후 확인
+ollama list
+```
+
+#### 전체 Ollama 캐시 정리
+모든 모델과 캐시를 삭제하려면:
+```bash
+# Ollama 서비스 중지
+brew services stop ollama
+
+# 모델 디렉토리 삭제 (주의: 모든 모델 삭제됨)
+rm -rf ~/.ollama
+
+# 서비스 재시작
+brew services start ollama
+```
+
+### 번역 모델 변경
+
+`~/.hammerspoon/init.lua` 19번째 줄 수정:
+```lua
+-- "qwen3"을 "gemma3" 또는 다른 모델로 변경
+local translationModel = "qwen3"
+```
+
+변경 후 Hammerspoon 리로드:
+```bash
+open -g hammerspoon://reload
+```
+
+### 모델 추가하기
+
+1. 새 모델 다운로드:
+   ```bash
+   ollama pull llama3:8b
+   ```
+
+2. `ollama_translator.py`에 추가:
+   ```python
+   AVAILABLE_MODELS = {
+       "qwen3": "qwen3:8b",
+       "gemma3": "gemma3:12b",
+       "llama3": "llama3:8b",  # 새 모델 추가
+   }
+   ```
+
+3. `~/.hammerspoon/init.lua` 수정:
+   ```lua
+   local translationModel = "llama3"
+   ```
+
+### 번역 문제 해결
+
+#### Ollama 연결 안 됨
+```bash
+# Ollama 상태 확인
+brew services list | grep ollama
+
+# Ollama 재시작
+brew services restart ollama
+
+# 연결 테스트
+curl http://localhost:11434
+```
+
+#### 번역이 느림
+- 모델 전환 후 첫 번역은 더 오래 걸림 (모델 로딩)
+- 더 빠른 응답을 원하면 qwen3:8b 사용 (더 작은 모델)
+- 많이 사용하기 전에 Ollama 워밍업 확인
+
+#### 모델을 찾을 수 없음
+```bash
+# 설치된 모델 확인
+ollama list
+
+# 누락된 모델 다운로드
+ollama pull qwen3:8b
+```
+
 ## 사용 예시
 
 ### VS Code에서 주석 작성
 ```
 1. 코드에서 주석 위치에 커서
-2. ⌃⌥Space
+2. ⇧⌘,
 3. "이 함수는 사용자 인증을 처리합니다"
-4. ⌃⌥Space
+4. ⇧⌘,
 → // 이 함수는 사용자 인증을 처리합니다
 ```
 
 ### Notes에서 긴 문장
 ```
-1. ⌃⌥Space
+1. ⇧⌘,
 2. "오늘 할 일은 프로젝트 문서 작성하고, 팀 미팅 참석하고, 코드 리뷰 완료하기"
-3. ⌃⌥Space
+3. ⇧⌘,
 → 전체 문장 자동 입력!
 ```
 

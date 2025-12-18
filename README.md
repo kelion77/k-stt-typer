@@ -8,12 +8,13 @@
 
 ## Features
 
-- **Dual hotkeys**: `⌃⌥Space` or `⇧⌘,` - choose what feels natural
+- **Simple hotkeys**: `⇧⌘,` for Korean STT, `⇧⌘M` for translation
 - **Completely free**: Local whisper.cpp execution, no API costs
 - **Privacy-first**: All processing done locally, no internet required
 - **Multilingual**: Supports Korean, English, and other languages via Whisper
 - **GPU acceleration**: Apple Silicon (M1/M2/M3/M4) Metal auto-enabled
 - **Auto-paste**: Automatically types at cursor position
+- **Korean → English Translation**: Optional translation via local Ollama (qwen3/gemma3)
 
 ## Quick Start
 
@@ -79,25 +80,28 @@ Look for the Hammerspoon icon (🔨) in your menu bar.
 
 ```
 1. In any app (VS Code, Notes, Chrome, etc.)
-2. Press ⌃⌥Space or ⇧⌘, once → Recording starts
+2. Press ⇧⌘, once → Recording starts
 3. Speak in Korean (e.g., "안녕하세요")
-4. Press the same hotkey again → Auto-typed!
+4. Press ⇧⌘, again → Auto-typed!
 ```
 
 **Available hotkeys:**
-- `⌃⌥Space` (Control + Option + Space) - Primary hotkey
-- `⇧⌘,` (Shift + Command + Comma) - Secondary hotkey
+
+| Hotkey | Function |
+|--------|----------|
+| `⇧⌘,` (Shift+Cmd+Comma) | Korean STT (no translation) |
+| `⇧⌘M` (Shift+Cmd+M) | Korean → English translation |
 
 ## How It Works
 
 ```
-⌃⌥Space (Hammerspoon)
+⇧⌘, (Hammerspoon)
   ↓
 toggle_whisper.sh
   ↓
 main_whisper.py (recording)
   ↓
-⌃⌥Space (stop)
+⇧⌘, (stop)
   ↓
 Whisper.cpp (transcription)
   ↓
@@ -112,8 +116,11 @@ Typed at cursor!
 k-stt-typer/
 ├── main_whisper.py           # Main app (record + transcribe + paste)
 ├── whisper_transcriber.py    # Whisper.cpp integration module
-├── toggle_whisper.sh         # Toggle script
+├── ollama_translator.py      # Ollama translation module
+├── style_guide.py            # Translation style customization
+├── toggle_whisper.sh         # Toggle script (supports -t for translation)
 ├── install_whisper.sh        # Whisper.cpp installer
+├── install_ollama.sh         # Ollama + translation models installer
 ├── setup_global_hotkey.sh    # Hammerspoon installer
 └── whisper.cpp/              # Whisper.cpp (local STT)
     ├── models/
@@ -127,40 +134,37 @@ k-stt-typer/
 ### Writing comments in VS Code
 ```
 1. Place cursor at comment position
-2. ⌃⌥Space
+2. ⇧⌘,
 3. "This function handles user authentication"
-4. ⌃⌥Space
+4. ⇧⌘,
 → // This function handles user authentication
 ```
 
 ### Long sentences in Notes
 ```
-1. ⌃⌥Space
+1. ⇧⌘,
 2. "Today's tasks are writing project documentation, attending team meeting, and completing code review"
-3. ⌃⌥Space
+3. ⇧⌘,
 → Full sentence auto-typed!
 ```
 
 ## Changing Hotkey
 
-The default hotkey is `⌃⌥Space` (Control + Option + Space). To change it:
+The default hotkeys are `⇧⌘,` (Korean STT) and `⇧⌘M` (Translation). To change:
 
 1. **Open Hammerspoon configuration**:
    ```bash
    open ~/.hammerspoon/init.lua
    ```
 
-2. **Edit the hotkey binding** (line ~8):
+2. **Edit the hotkey binding**:
    ```lua
-   -- Current: Ctrl + Alt + Space
-   hs.hotkey.bind({"ctrl", "alt"}, "space", function()
+   -- Current: Shift + Cmd + ,
+   hs.hotkey.bind({"shift", "cmd"}, ",", function()
 
    -- Examples:
-   -- Ctrl + Alt + . (period)
-   hs.hotkey.bind({"ctrl", "alt"}, ".", function()
-
-   -- Cmd + Shift + Space
-   hs.hotkey.bind({"cmd", "shift"}, "space", function()
+   -- Ctrl + Alt + Space
+   hs.hotkey.bind({"ctrl", "alt"}, "space", function()
 
    -- F13 key (no modifiers)
    hs.hotkey.bind({}, "f13", function()
@@ -168,7 +172,7 @@ The default hotkey is `⌃⌥Space` (Control + Option + Space). To change it:
 
 3. **Reload Hammerspoon**:
    ```bash
-   killall Hammerspoon && open -a Hammerspoon
+   open -g hammerspoon://reload
    ```
 
 ### Available Modifier Keys
@@ -181,7 +185,7 @@ The default hotkey is `⌃⌥Space` (Control + Option + Space). To change it:
 ### Available Keys
 - Letters: `"a"`, `"b"`, `"c"`, etc.
 - Function keys: `"f1"`, `"f2"`, ..., `"f20"`
-- Special: `"space"`, `"return"`, `"escape"`, `"tab"`
+- Special: `"space"`, `"return"`, `"escape"`, `"tab"`, `","`
 - See [Hammerspoon key codes](https://www.hammerspoon.org/docs/hs.hotkey.html) for full list
 
 ## Language Configuration
@@ -223,11 +227,10 @@ recorder = WhisperRecorder(language="zh")
    - Works for multilingual users
    - Slightly slower than language-locked mode
 
-3. **Translation is NOT supported**:
-   - Whisper transcribes speech in the SAME language
-   - Speaking Korean → Korean text only
-   - Speaking English → English text only
-   - Cannot convert Korean speech to English text
+3. **Translation is NOW supported** (optional):
+   - Use `⇧⌘M` to enable Korean → English translation mode
+   - Requires Ollama with qwen3 or gemma3 model
+   - See [Translation Setup](#korean--english-translation-optional) below
 
 ### Supported Languages
 
@@ -237,6 +240,202 @@ Whisper supports 99+ languages including:
 - And many more...
 
 See [whisper.cpp language codes](https://github.com/ggml-org/whisper.cpp) for full list.
+
+## Korean → English Translation (Optional)
+
+This feature allows you to speak in Korean and automatically type English text.
+
+### Translation Architecture
+
+```
+⇧⌘M (Hammerspoon)
+  ↓
+toggle_whisper.sh -t -m qwen3
+  ↓
+main_whisper.py --translate
+  ↓
+🎤 Record Korean speech
+  ↓
+Whisper.cpp (Korean transcription)
+  ↓
+Ollama (qwen3/gemma3 translation)
+  ↓
+English text auto-typed!
+```
+
+### Translation Setup
+
+#### 1. Install Ollama and Models
+
+```bash
+# Run the installation script
+./install_ollama.sh
+```
+
+This will:
+- Install Ollama via Homebrew
+- Start Ollama service
+- Download qwen3:8b (~5GB) and gemma3:12b (~7GB)
+
+Or manually:
+```bash
+brew install ollama
+brew services start ollama
+ollama pull qwen3:8b
+ollama pull gemma3:12b
+```
+
+#### 2. Update Hammerspoon Hotkeys
+
+If you already have Hammerspoon configured, re-run the setup:
+```bash
+./setup_global_hotkey.sh
+```
+
+Or manually add to `~/.hammerspoon/init.lua` and reload config.
+
+### Translation Hotkey
+
+| Hotkey | Function |
+|--------|----------|
+| `⇧⌘M` | Toggle Korean → English translation mode |
+
+**Default model**: `qwen3:8b`
+
+### Translation Usage
+
+```
+1. In any app (VS Code, Slack, etc.)
+2. Press ⇧⌘M → Translation mode starts
+3. Speak in Korean: "안녕하세요, 오늘 회의 시간이 어떻게 되나요?"
+4. Press ⇧⌘M again → English is typed!
+   → "Hello, what time is the meeting today?"
+```
+
+### Customizing Translation Style
+
+Edit `style_guide.py` to customize the translation style:
+
+```python
+STYLE_PROMPT = """You translate Korean to English matching this style:
+
+STYLE:
+- Direct, concise, no unnecessary words
+- Technical terms unchanged (API, auth, etc.)
+- Casual professional tone
+
+EXAMPLES:
+Korean: 그거 API 엔드포인트 수정해야 될 것 같아요
+English: We probably need to fix that API endpoint
+
+Output ONLY the English translation, nothing else."""
+```
+
+Set `STYLE_PROMPT = None` to use the default translation prompt.
+
+### Ollama Model Management
+
+#### Model Storage Location
+Ollama models are stored at:
+```
+~/.ollama/models/
+```
+
+#### List Installed Models
+```bash
+ollama list
+```
+
+Example output:
+```
+NAME          ID              SIZE      MODIFIED
+gemma3:12b    f4031aab637d    8.1 GB    2 hours ago
+qwen3:8b      500a1f067a9f    5.2 GB    2 hours ago
+```
+
+#### Delete a Model
+```bash
+# Delete specific model
+ollama rm gemma3:12b
+
+# Verify deletion
+ollama list
+```
+
+#### Clean All Ollama Cache
+To delete all models and cache:
+```bash
+# Stop Ollama service
+brew services stop ollama
+
+# Delete models directory (WARNING: deletes all models)
+rm -rf ~/.ollama
+
+# Restart service
+brew services start ollama
+```
+
+### Changing Translation Model
+
+Edit `~/.hammerspoon/init.lua` line 19:
+```lua
+-- Change "qwen3" to "gemma3" or other model
+local translationModel = "qwen3"
+```
+
+Then reload Hammerspoon:
+```bash
+open -g hammerspoon://reload
+```
+
+### Adding More Models
+
+1. Download a new model:
+   ```bash
+   ollama pull llama3:8b
+   ```
+
+2. Add to `ollama_translator.py`:
+   ```python
+   AVAILABLE_MODELS = {
+       "qwen3": "qwen3:8b",
+       "gemma3": "gemma3:12b",
+       "llama3": "llama3:8b",  # Add new model
+   }
+   ```
+
+3. Update `~/.hammerspoon/init.lua`:
+   ```lua
+   local translationModel = "llama3"
+   ```
+
+### Translation Troubleshooting
+
+#### Ollama not connecting
+```bash
+# Check Ollama status
+brew services list | grep ollama
+
+# Restart Ollama
+brew services restart ollama
+
+# Test connection
+curl http://localhost:11434
+```
+
+#### Translation is slow
+- First translation after model switch takes longer (model loading)
+- Use qwen3:8b for faster responses (smaller model)
+- Ensure Ollama is warmed up before heavy use
+
+#### Model not found
+```bash
+# List installed models
+ollama list
+
+# Pull missing model
+ollama pull qwen3:8b
+```
 
 ## Troubleshooting
 
